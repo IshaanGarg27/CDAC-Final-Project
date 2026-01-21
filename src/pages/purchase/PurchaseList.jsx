@@ -204,7 +204,7 @@ export default function PurchaseList() {
   const perPage = 8;
 
   /* Delete */
-  const [deleteId, setDeleteId] = useState(null);
+  const [deleteId, setDeleteId] = useState(null); // will store numeric id
   const [deleting, setDeleting] = useState(false);
 
   /* Load data */
@@ -338,22 +338,29 @@ export default function PurchaseList() {
   }
 
   /* ===== FIXED delete flow: only single-item delete =====
-     - deleteId set by Delete button
+     - deleteId set by Delete button (numeric)
      - confirmDelete reads deleteId and performs delete
   */
   async function confirmDelete() {
-    if (!deleteId) {
+    // guard against missing id
+    const idToDelete = Number(deleteId);
+    if (!idToDelete) {
       setDeleteId(null);
       return;
     }
+
     try {
       setDeleting(true);
-      await dispatch(deletePurchase(deleteId)).unwrap();
+      // ensure numeric id passed to thunk
+      await dispatch(deletePurchase(idToDelete)).unwrap();
+
       toast.success("Purchase deleted");
-      dispatch(fetchPurchases());
+      // refresh list
+      await dispatch(fetchPurchases());
     } catch (err) {
-      console.error(err);
-      toast.error("Failed to delete purchase");
+      console.error("Failed deleting purchase:", err);
+      const msg = (err && err.message) || "Failed to delete purchase";
+      toast.error(msg);
     } finally {
       setDeleting(false);
       setDeleteId(null);
@@ -560,7 +567,15 @@ export default function PurchaseList() {
                     <td className="py-3">
                       <div className="flex gap-2">
                         <button onClick={() => startEdit(p)} className="px-2 py-1 rounded-md border border-yellow-500 text-yellow-400">Edit</button>
-                        <button onClick={() => setDeleteId(p.id)} className="px-2 py-1 rounded-md" style={{ background: THEME.danger, color: "#fff" }}>Delete</button>
+                        {/* <button
+                          onClick={() => setDeleteId(Number(p.id))}
+                          className="px-2 py-1 rounded-md"
+                          style={{ background: THEME.danger, color: "#fff" }}
+                          disabled={deleting}
+                          title={deleting ? "Deleting..." : "Delete"}
+                        >
+                          {deleting ? "Deleting..." : "Delete"}
+                        </button> */}
                       </div>
                     </td>
                   </tr>
@@ -581,7 +596,7 @@ export default function PurchaseList() {
         </div>
       </div>
 
-      {/* Confirm delete modal */}
+      {/* Confirm delete modal
       <ConfirmDeleteModal
         open={!!deleteId}
         title="Delete Purchase"
@@ -589,7 +604,7 @@ export default function PurchaseList() {
         loading={deleting}
         onCancel={() => { setDeleteId(null); setDeleting(false); }}
         onConfirm={confirmDelete}
-      />
+      /> */}
     </div>
   );
 }

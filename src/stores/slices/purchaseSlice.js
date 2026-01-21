@@ -1,3 +1,4 @@
+// ../../stores/slices/purchaseSlice.js
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import api from "../../services/api";
 
@@ -56,13 +57,23 @@ export const updatePurchase = createAsyncThunk(
   }
 );
 
-/* ================= DELETE PURCHASE ================= */
+/* ================= DELETE PURCHASE =================
+   Accepts either a plain id (number | string) or an object { id }.
+   Normalizes id to Number and returns it on success.
+*/
 export const deletePurchase = createAsyncThunk(
   "purchases/delete",
-  async (id, thunkAPI) => {
+  async (payload, thunkAPI) => {
     try {
-      await api.delete(`/purchases/${id}`);
-      return id;
+      // accept either id or { id }
+      const id = payload && typeof payload === "object" && payload.id != null ? payload.id : payload;
+      const numericId = Number(id);
+      if (!numericId) {
+        return thunkAPI.rejectWithValue("Invalid id for deletePurchase");
+      }
+
+      await api.delete(`/purchases/${numericId}`);
+      return numericId;
     } catch (err) {
       return thunkAPI.rejectWithValue(
         err.response?.data?.message ||
@@ -80,6 +91,7 @@ const purchaseSlice = createSlice({
     list: [],
     loading: false,
     error: null,
+    deletingId: null, // optional: track which id is being deleted
   },
   reducers: {
     clearPurchaseError: (state) => {
@@ -88,6 +100,7 @@ const purchaseSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
+      // FETCH
       .addCase(fetchPurchases.pending, (s) => {
         s.loading = true;
         s.error = null;
@@ -101,19 +114,31 @@ const purchaseSlice = createSlice({
         s.error = a.payload;
       })
 
+      // ADD
       .addCase(addPurchase.fulfilled, (s, a) => {
         if (a.payload) s.list.unshift(a.payload);
       })
 
+      // UPDATE
       .addCase(updatePurchase.fulfilled, (s, a) => {
         if (!a.payload) return;
-        s.list = s.list.map((p) =>
-          p.id === a.payload.id ? a.payload : p
-        );
+        s.list = s.list.map((p) => (p.id === a.payload.id ? a.payload : p));
       })
 
+      // DELETE: pending / fulfilled / rejected
+      .addCase(deletePurchase.pending, (s, a) => {
+        s.error = null;
+        s.deletingId = a.meta?.arg && typeof a.meta.arg === "object" && a.meta.arg.id != null ? Number(a.meta.arg.id) : Number(a.meta.arg || 0);
+      })
       .addCase(deletePurchase.fulfilled, (s, a) => {
-        s.list = s.list.filter((p) => p.id !== a.payload);
+        const deletedId = Number(a.payload);
+        s.list = s.list.filter((p) => Number(p.id) !== deletedId);
+        // clear deletingId if it matched
+        if (s.deletingId === deletedId) s.deletingId = null;
+      })
+      .addCase(deletePurchase.rejected, (s, a) => {
+        s.error = a.payload || a.error?.message || "Failed to delete";
+        s.deletingId = null;
       });
   },
 });
